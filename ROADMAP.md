@@ -14,6 +14,6 @@
 ## Future
 
 - Skills Registry
-- Code Intelligence Map
-- `detailed-context.json`
-- Function and line-range mapping
+- `detailed-context.json` with richer signatures and docstrings
+- `lce query` for quick symbol and keyword lookup
+- `lce learn` for storing user-approved project notes

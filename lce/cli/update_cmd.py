@@ -10,6 +10,8 @@ from rich.table import Table
 
 from lce import __version__
 from lce.generators.agent_context_generator import generate_agent_context
+from lce.generators.code_intelligence_generator import select_important_files
+from lce.generators.context_artifacts import write_code_intelligence_artifacts
 from lce.generators.file_index_generator import generate_file_index
 from lce.generators.repo_map_generator import generate_repo_map
 from lce.generators.update_generator import compare_file_indexes, render_last_update
@@ -76,7 +78,12 @@ def update(
 
     store.write_json("repo-map.json", repo_map)
     store.write_json("file-index.json", current_index)
-    store.write_text("agent-context.md", generate_agent_context(repo_map, current_index))
+    intelligence = write_code_intelligence_artifacts(store, current_index, repo_map, result.root)
+    important_files = select_important_files(current_index, intelligence)
+    store.write_text(
+        "agent-context.md",
+        generate_agent_context(repo_map, current_index, important_files=important_files),
+    )
     store.write_json("metadata.json", metadata)
     store.write_json("last-update.json", summary)
     store.write_text("last-update.md", render_last_update(summary))

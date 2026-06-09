@@ -4,7 +4,8 @@ from lce.models.context_models import FileIndex, RepoMap
 
 AGENT_RULES = """# Agent Rules
 
-- Read `.ai-context/agent-context.md` before making changes.
+- Read `.ai-context/overview.md` and `.ai-context/code-map.md` before making changes.
+- Use `.ai-context/code-intelligence.json` to locate symbols, entry points, and imports.
 - Use `.ai-context/file-index.json` to locate relevant files.
 - Do not modify environment files unless explicitly requested.
 - Do not modify migrations unless explicitly requested.
@@ -14,8 +15,14 @@ AGENT_RULES = """# Agent Rules
 """
 
 
-def generate_agent_context(repo_map: RepoMap, file_index: FileIndex) -> str:
-    important_files = file_index.files[:12]
+def generate_agent_context(
+    repo_map: RepoMap,
+    file_index: FileIndex,
+    *,
+    important_files: list | None = None,
+) -> str:
+    if important_files is None:
+        important_files = file_index.files[:12]
     directories = repo_map.directories[:20]
     stack = repo_map.project.detected_stack or ["Unknown"]
 
@@ -37,6 +44,13 @@ def generate_agent_context(repo_map: RepoMap, file_index: FileIndex) -> str:
         f"- Indexed files: {repo_map.summary.indexed_files}",
         f"- Ignored files: {repo_map.summary.ignored_files}",
         "",
+        "## Context Layers",
+        "",
+        "- `overview.md` — one-screen project summary (read first).",
+        "- `code-map.md` — architecture map with entry points, domains, and symbols.",
+        "- `code-intelligence.json` — machine-readable symbol index and import graph.",
+        "- `file-index.json` — per-file metadata and lightweight analysis.",
+        "",
         "## Main Directories",
         "",
     ]
@@ -57,7 +71,8 @@ def generate_agent_context(repo_map: RepoMap, file_index: FileIndex) -> str:
             "",
             "## Agent Rules",
             "",
-            "- Read `.ai-context/agent-context.md` before making changes.",
+            "- Read `.ai-context/overview.md` and `.ai-context/code-map.md` before making changes.",
+            "- Use `.ai-context/code-intelligence.json` for symbol lookup and import navigation.",
             "- Use `.ai-context/file-index.json` to locate relevant files.",
             "- Do not modify environment files unless explicitly requested.",
             "- Do not modify migrations unless explicitly requested.",
@@ -67,9 +82,9 @@ def generate_agent_context(repo_map: RepoMap, file_index: FileIndex) -> str:
             "",
             "## Recommended Workflow For AI Agents",
             "",
-            "1. Read this file first.",
-            "2. Use `file-index.json` to locate relevant files.",
-            "3. For a specific task, read the generated task context.",
+            "1. Read `overview.md` first.",
+            "2. Consult `code-map.md` or search `code-intelligence.json` for symbols and paths.",
+            "3. For a specific task, read the generated task context in `tasks/<slug>/`.",
             "4. Open only relevant source files before expanding the search.",
             "5. Avoid unrelated refactors.",
             "6. Update tests and documentation when behavior changes.",

@@ -4,6 +4,7 @@ import typer
 
 from lce.cli.doctor_cmd import doctor
 from lce.cli.init_cmd import init
+from lce.cli.map_cmd import map_cmd
 from lce.cli.prompt_cmd import prompt
 from lce.cli.scan_cmd import scan
 from lce.cli.spec_cmd import spec
@@ -18,6 +19,7 @@ app = typer.Typer(
 
 app.command("init")(init)
 app.command("scan")(scan)
+app.command("map")(map_cmd)
 app.command("task")(task)
 app.command("spec")(spec)
 app.command("prompt")(prompt)

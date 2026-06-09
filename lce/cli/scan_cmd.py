@@ -10,6 +10,8 @@ from rich.table import Table
 
 from lce import __version__
 from lce.generators.agent_context_generator import generate_agent_context
+from lce.generators.code_intelligence_generator import select_important_files
+from lce.generators.context_artifacts import write_code_intelligence_artifacts
 from lce.generators.file_index_generator import generate_file_index
 from lce.generators.repo_map_generator import generate_repo_map
 from lce.scanner.file_scanner import scan_repository
@@ -55,13 +57,20 @@ def scan(
 
     store.write_json("repo-map.json", repo_map)
     store.write_json("file-index.json", file_index)
-    store.write_text("agent-context.md", generate_agent_context(repo_map, file_index))
+    intelligence = write_code_intelligence_artifacts(store, file_index, repo_map, result.root)
+    important_files = select_important_files(file_index, intelligence)
+    store.write_text(
+        "agent-context.md",
+        generate_agent_context(repo_map, file_index, important_files=important_files),
+    )
     store.write_json("metadata.json", metadata)
 
     table = Table(title="Local Context Engine Scan")
     table.add_column("Metric")
     table.add_column("Value", justify="right")
     table.add_row("Indexed files", str(len(result.files)))
+    table.add_row("Entry points", str(len(intelligence.entry_points)))
+    table.add_row("Symbols indexed", str(sum(len(v) for v in intelligence.symbol_index.values())))
     table.add_row("Ignored files", str(result.ignored_files))
     table.add_row("Skipped large files", str(result.skipped_large_files))
     table.add_row("Ignored sensitive files", str(result.ignored_sensitive_files))

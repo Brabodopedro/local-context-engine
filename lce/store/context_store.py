@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from lce.models.context_models import FileIndex, RepoMap
+from lce.models.context_models import CodeIntelligence, FileIndex, RepoMap
 from lce.utils.file_utils import ensure_dir, read_json, write_json, write_text
 
 
@@ -27,3 +27,6 @@ class ContextStore:
 
     def read_repo_map(self) -> RepoMap:
         return RepoMap.model_validate(read_json(self.path("repo-map.json")))
+
+    def read_code_intelligence(self) -> CodeIntelligence:
+        return CodeIntelligence.model_validate(read_json(self.path("code-intelligence.json")))

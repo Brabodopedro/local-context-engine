@@ -13,6 +13,9 @@ console = Console()
 
 REQUIRED_FILES = [
     "config.yml",
+    "overview.md",
+    "code-map.md",
+    "code-intelligence.json",
     "agent-context.md",
     "file-index.json",
     "repo-map.json",

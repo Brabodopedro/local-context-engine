@@ -21,4 +21,5 @@ def test_generators_create_repo_map_and_agent_context(tmp_path: Path) -> None:
     assert "Python" in repo_map.project.detected_stack
     assert file_index.files[0].path == "main.py"
     assert "# Agent Context" in context
+    assert "## Context Layers" in context
     assert "## Recommended Workflow For AI Agents" in context

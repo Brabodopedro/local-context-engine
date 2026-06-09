@@ -410,7 +410,8 @@ def render_task_context(context: TaskContext) -> str:
         "## Suggested Implementation Approach",
         "",
         "1. Read `.ai-context/agent-context.md`.",
-        "2. Inspect primary files first.",
+        "2. Consult `.ai-context/code-map.md` for symbol and import navigation.",
+        "3. Inspect primary files first.",
         "3. Inspect secondary files only if needed.",
         "4. Keep the first implementation pass focused on primary files.",
         "5. Avoid migrations unless the task requires schema changes.",
@@ -530,12 +531,13 @@ def render_agent_prompt(context: TaskContext, target: str) -> str:
         f"This context pack was generated using the `{context.project_profile}` profile.\n"
         f"{_profile_prompt_note(context)}\n\n"
         "Before changing code:\n"
-        "1. Read `.ai-context/agent-context.md`.\n"
-        f"2. Read `.ai-context/tasks/{context.slug}/task-context.md`.\n"
-        "3. Primary files are intentionally limited to reduce context.\n"
-        "4. Inspect primary files first and do not open all secondary/context files upfront:\n"
+        "1. Read `.ai-context/overview.md` and `.ai-context/code-map.md`.\n"
+        "2. Read `.ai-context/agent-context.md`.\n"
+        f"3. Read `.ai-context/tasks/{context.slug}/task-context.md`.\n"
+        "4. Primary files are intentionally limited to reduce context.\n"
+        "5. Inspect primary files first and do not open all secondary/context files upfront:\n"
         f"{primary}\n"
-        "5. Inspect secondary files only if needed, when primary files are insufficient:\n"
+        "6. Inspect secondary files only if needed, when primary files are insufficient:\n"
         f"{secondary}\n\n"
         "Implementation rules:\n"
         "- For local LLMs, keep the first implementation pass focused on primary_files.\n"
@@ -563,6 +565,8 @@ def render_compact_agent_prompt(context: TaskContext, target: str) -> str:
         f"Task:\n{context.task}\n\n"
         f"Detected pipeline phases: {phases}\n\n"
         "First read:\n"
+        "- `.ai-context/overview.md`\n"
+        "- `.ai-context/code-map.md`\n"
         f"- `.ai-context/tasks/{context.slug}/compact-context.md`\n\n"
         "Rules:\n"
         "- Do not open source files yet.\n"
