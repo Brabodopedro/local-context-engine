@@ -7,6 +7,8 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
+from lce.services.io import ok, print_json
+from lce.services.project_context import DoctorService
 from lce.utils.file_utils import read_json
 
 console = Console()
@@ -36,8 +38,15 @@ def doctor(
         Path,
         typer.Option("--output", "-o", help="Context folder."),
     ] = Path(".ai-context"),
+    json_output: Annotated[
+        bool,
+        typer.Option("--json", help="Print machine-readable JSON only."),
+    ] = False,
 ) -> None:
     """Check whether .ai-context is healthy."""
+    if json_output:
+        print_json(ok(DoctorService(output).check()))
+        return
     table = Table(title="Local Context Engine Doctor")
     table.add_column("Check")
     table.add_column("Status")

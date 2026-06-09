@@ -18,6 +18,8 @@ from lce.generators.update_generator import compare_file_indexes, render_last_up
 from lce.models.context_models import UpdateSummary
 from lce.scanner.file_scanner import scan_repository
 from lce.scanner.scan_config import load_project_profile, load_scan_config
+from lce.services.io import ok, print_json, print_json_error
+from lce.services.project_context import ProjectContextService
 from lce.store.context_store import ContextStore
 
 console = Console()
@@ -32,11 +34,27 @@ def update(
         Path,
         typer.Option("--output", "-o", help="Output context folder."),
     ] = Path(".ai-context"),
+    json_output: Annotated[
+        bool,
+        typer.Option("--json", help="Print machine-readable JSON only."),
+    ] = False,
 ) -> None:
     """Refresh .ai-context after files are added, modified, or removed."""
     if not output.exists():
+        if json_output:
+            print_json_error(
+                "CONTEXT_NOT_INITIALIZED",
+                ".ai-context was not found. Run lce init or lce update first.",
+                ["lce init", "lce scan .", "lce update --json"],
+            )
         raise typer.BadParameter("Missing .ai-context/. Run `lce init` and `lce scan .` first.")
     if not (output / "file-index.json").exists():
+        if json_output:
+            print_json_error(
+                "CONTEXT_NOT_SCANNED",
+                ".ai-context/file-index.json was not found. Run lce scan . first.",
+                ["lce scan .", "lce update --json"],
+            )
         raise typer.BadParameter("Missing .ai-context/file-index.json. Run `lce scan .` first.")
 
     store = ContextStore(output)
@@ -87,7 +105,31 @@ def update(
     store.write_json("metadata.json", metadata)
     store.write_json("last-update.json", summary)
     store.write_text("last-update.md", render_last_update(summary))
+    memory = ProjectContextService(output, path).refresh_memory()
 
+    if json_output:
+        print_json(ok(
+            {
+                "status": "updated",
+                "updated_at": updated_at,
+                "added_files": summary.added_files,
+                "modified_files": summary.modified_files,
+                "removed_files": summary.removed_files,
+                "indexed_files": summary.indexed_files,
+                "ignored_files": summary.ignored_files,
+                "updated_context_files": [
+                    ".ai-context/repo-map.json",
+                    ".ai-context/file-index.json",
+                    ".ai-context/code-intelligence.json",
+                    ".ai-context/agent-context.md",
+                    ".ai-context/metadata.json",
+                    ".ai-context/last-update.json",
+                    ".ai-context/last-update.md",
+                    *memory["updated_context_files"],
+                ],
+            }
+        ))
+        return
     _print_update_summary(summary)
 
 

@@ -16,6 +16,7 @@ from lce.generators.file_index_generator import generate_file_index
 from lce.generators.repo_map_generator import generate_repo_map
 from lce.scanner.file_scanner import scan_repository
 from lce.scanner.scan_config import load_project_profile, load_scan_config
+from lce.services.project_context import ProjectContextService
 from lce.store.context_store import ContextStore
 
 console = Console()
@@ -64,6 +65,7 @@ def scan(
         generate_agent_context(repo_map, file_index, important_files=important_files),
     )
     store.write_json("metadata.json", metadata)
+    ProjectContextService(output, path).refresh_memory()
 
     table = Table(title="Local Context Engine Scan")
     table.add_column("Metric")

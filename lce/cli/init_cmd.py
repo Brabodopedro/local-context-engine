@@ -8,6 +8,7 @@ from rich.console import Console
 
 from lce.generators.agent_context_generator import AGENT_RULES
 from lce.scanner.scan_config import DEFAULT_PROFILE, SUPPORTED_PROFILES
+from lce.services.project_context import ProjectContextService
 from lce.utils.file_utils import ensure_dir, write_text
 
 console = Console()
@@ -56,4 +57,5 @@ def init(
     write_text(context_dir / "config.yml", DEFAULT_CONFIG_TEMPLATE.format(profile=profile))
     write_text(context_dir / "agent-rules.md", AGENT_RULES)
     write_text(context_dir / "README.md", CONTEXT_README)
+    ProjectContextService(context_dir).ensure_structure()
     console.print(f"[green]Initialized .ai-context/[/green] profile={profile}")

@@ -16,6 +16,7 @@ class IgnoreReason(StrEnum):
 DEFAULT_IGNORED_DIRS = {
     ".git",
     ".ai-context",
+    ".DS_Store",
     "node_modules",
     "dist",
     "build",
