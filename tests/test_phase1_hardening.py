@@ -136,13 +136,17 @@ def test_after_no_scan_skips_rescan(tmp_path: Path, monkeypatch, capsys) -> None
 
 
 def test_after_help_documents_default_rescan() -> None:
+    import re
+
     from typer.testing import CliRunner
 
     from lce.main import app
 
-    result = CliRunner().invoke(app, ["after", "--help"])
+    result = CliRunner().invoke(app, ["after", "--help"], env={"COLUMNS": "120", "TERM": "dumb"})
     assert result.exit_code == 0
-    text = result.stdout.lower()
-    assert "rescan" in text
-    assert "--no-scan" in text
-    assert "by default" in text
+    # Rich/Typer may inject ANSI codes or wrap option names across lines in CI.
+    plain = re.sub(r"\x1b\[[0-9;]*m", "", result.stdout)
+    collapsed = re.sub(r"\s+", " ", plain).lower()
+    assert "rescan" in collapsed
+    assert "no-scan" in collapsed
+    assert "by default" in collapsed
