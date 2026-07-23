@@ -136,12 +136,18 @@ def test_after_and_doctor_json(tmp_path: Path, monkeypatch, capsys) -> None:
     result = _data(capsys)
     assert result["status"] == "updated"
     assert result["task_status"] == "pending_validation"
+    assert result["scanned"] is True
+    assert result["no_scan"] is False
     assert ".ai-context/hermes/current-state.json" in result["updated_context_files"]
+    assert ".ai-context/file-index.json" in result["updated_context_files"]
 
     doctor(json_output=True)
     doctor_result = _data(capsys)
     assert doctor_result["checks"]["ai_context_exists"] is True
     assert doctor_result["checks"]["hermes_contract_available"] is True
+    assert doctor_result["checks"]["core_files_present"] is True
+    assert "ignored_patterns_configured" not in doctor_result["checks"]
+    assert "suspicious_secrets_not_indexed" not in doctor_result["checks"]
     assert doctor_result["ready_for_hermes"] is True
     assert doctor_result["missing_files"] == []
 

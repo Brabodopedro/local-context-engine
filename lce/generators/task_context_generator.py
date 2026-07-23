@@ -308,24 +308,25 @@ def generate_task_context(
     limit: int = 10,
     budget: TaskBudget | None = None,
     profile: str = DEFAULT_PROFILE,
+    slug: str | None = None,
 ) -> TaskContext:
     task_budget = budget or TaskBudget()
     project_profile = _normalize_profile(profile)
-    slug = slugify(task)
+    resolved_slug = slug or slugify(task)
     candidates = _rank_candidates(file_index, task, project_profile)
     primary, secondary, context_files, avoid = _rebalance_candidates(candidates, task_budget)
     flattened = [*primary, *secondary, *context_files]
     generated_files = [
-        f".ai-context/tasks/{slug}/task-context.md",
-        f".ai-context/tasks/{slug}/relevant-files.json",
-        f".ai-context/tasks/{slug}/compact-context.md",
-        f".ai-context/tasks/{slug}/risk-map.md",
-        f".ai-context/tasks/{slug}/validation-checklist.md",
-        f".ai-context/tasks/{slug}/agent-prompt.md",
+        f".ai-context/tasks/{resolved_slug}/task-context.md",
+        f".ai-context/tasks/{resolved_slug}/relevant-files.json",
+        f".ai-context/tasks/{resolved_slug}/compact-context.md",
+        f".ai-context/tasks/{resolved_slug}/risk-map.md",
+        f".ai-context/tasks/{resolved_slug}/validation-checklist.md",
+        f".ai-context/tasks/{resolved_slug}/agent-prompt.md",
     ]
     return TaskContext(
         task=task,
-        slug=slug,
+        slug=resolved_slug,
         project_profile=project_profile,
         max_primary_files=task_budget.max_primary_files,
         max_secondary_files=task_budget.max_secondary_files,
@@ -583,6 +584,22 @@ def render_compact_agent_prompt(context: TaskContext, target: str) -> str:
 
 
 def latest_task_dir(output_path: Path) -> Path | None:
+    """Resolve the latest task pack directory from the task manifest when possible."""
+    from lce.services.project_context import TaskService
+
+    latest = TaskService(output_path).latest()
+    if latest:
+        pack_dir = latest.get("pack_dir")
+        if isinstance(pack_dir, str) and pack_dir:
+            candidate = output_path / pack_dir
+            if candidate.is_dir():
+                return candidate
+        task_id = latest.get("task_id")
+        if isinstance(task_id, str) and task_id:
+            candidate = output_path / "tasks" / task_id
+            if candidate.is_dir():
+                return candidate
+
     tasks_path = output_path / "tasks"
     if not tasks_path.exists():
         return None

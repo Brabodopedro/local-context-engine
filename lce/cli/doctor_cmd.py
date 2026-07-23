@@ -9,28 +9,8 @@ from rich.table import Table
 
 from lce.services.io import ok, print_json
 from lce.services.project_context import DoctorService
-from lce.utils.file_utils import read_json
 
 console = Console()
-
-REQUIRED_FILES = [
-    "config.yml",
-    "overview.md",
-    "code-map.md",
-    "code-intelligence.json",
-    "agent-context.md",
-    "file-index.json",
-    "repo-map.json",
-    "metadata.json",
-]
-
-SAFE_SCAN_COUNTERS = [
-    "skipped_large_files",
-    "ignored_sensitive_files",
-    "ignored_binary_files",
-    "lceignore_detected",
-    "config_source",
-]
 
 
 def doctor(
@@ -44,79 +24,84 @@ def doctor(
     ] = False,
 ) -> None:
     """Check whether .ai-context is healthy."""
+    report = DoctorService(output).check()
     if json_output:
-        print_json(ok(DoctorService(output).check()))
+        print_json(ok(report))
         return
+
     table = Table(title="Local Context Engine Doctor")
     table.add_column("Check")
     table.add_column("Status")
     table.add_column("Details")
 
-    if not output.exists():
-        table.add_row(".ai-context exists", "[red]missing[/red]", str(output))
-        console.print(table)
-        raise typer.Exit(code=1)
-
-    table.add_row(".ai-context exists", "[green]ok[/green]", str(output))
-    lceignore_path = Path(".lceignore")
+    checks = report.get("checks", {})
+    table.add_row(
+        ".ai-context exists",
+        "[green]ok[/green]" if checks.get("ai_context_exists") else "[red]missing[/red]",
+        str(output),
+    )
     table.add_row(
         ".lceignore",
-        "[green]present[/green]" if lceignore_path.exists() else "[yellow]missing[/yellow]",
-        str(lceignore_path),
-    )
-    missing = []
-    for name in REQUIRED_FILES:
-        exists = (output / name).exists()
-        if not exists:
-            missing.append(name)
-        table.add_row(name, "[green]ok[/green]" if exists else "[yellow]missing[/yellow]", "")
-
-    tasks_dir = output / "tasks"
-    task_count = (
-        len([path for path in tasks_dir.iterdir() if path.is_dir()])
-        if tasks_dir.exists()
-        else 0
+        "[green]present[/green]" if checks.get("lceignore_present") else "[yellow]missing[/yellow]",
+        ".lceignore",
     )
     table.add_row(
-        "task folders",
-        "[green]ok[/green]" if task_count else "[yellow]none[/yellow]",
-        str(task_count),
+        "config.yml",
+        "[green]ok[/green]" if checks.get("config_exists") else "[yellow]missing[/yellow]",
+        (
+            "scan settings present"
+            if checks.get("config_has_scan_settings")
+            else "scan settings incomplete"
+        ),
+    )
+    table.add_row(
+        "core context files",
+        "[green]ok[/green]" if checks.get("core_files_present") else "[yellow]incomplete[/yellow]",
+        "",
+    )
+    hermes_status = (
+        "[green]ok[/green]" if checks.get("hermes_files_present") else "[yellow]incomplete[/yellow]"
+    )
+    table.add_row(
+        "hermes memory files",
+        hermes_status,
+        "",
+    )
+    for name in report.get("missing_files", []):
+        table.add_row(name, "[yellow]missing[/yellow]", "")
+
+    table.add_row(
+        "context freshness",
+        "[green]ok[/green]"
+        if report.get("context_freshness") == "fresh"
+        else f"[yellow]{report.get('context_freshness')}[/yellow]",
+        str(report.get("context_freshness")),
+    )
+    table.add_row(
+        "registry entry",
+        "[green]ok[/green]" if report.get("registry_entry_exists") else "[yellow]missing[/yellow]",
+        "",
+    )
+    table.add_row(
+        "secrets appear filtered",
+        "[green]ok[/green]"
+        if checks.get("secrets_appear_filtered")
+        else "[yellow]check[/yellow]",
+        f"ignored_sensitive_files={checks.get('ignored_sensitive_files', 0)}",
+    )
+    table.add_row(
+        "ready_for_hermes",
+        "[green]yes[/green]" if report.get("ready_for_hermes") else "[yellow]no[/yellow]",
+        report.get("status", ""),
     )
 
-    warnings = []
-    metadata_path = output / "metadata.json"
-    file_index_path = output / "file-index.json"
-    if "metadata.json" in missing or "file-index.json" in missing:
-        warnings.append("No scan has been run or scan output is incomplete.")
-    elif metadata_path.exists() and file_index_path.exists():
-        metadata = read_json(metadata_path)
-        file_index = read_json(file_index_path)
-        skipped_large = metadata.get("skipped_large_files", 0)
-        ignored_sensitive = metadata.get("ignored_sensitive_files", 0)
-        ignored_binary = metadata.get("ignored_binary_files", 0)
-        table.add_row("skipped large files", "[green]ok[/green]", str(skipped_large))
-        table.add_row("ignored sensitive files", "[green]ok[/green]", str(ignored_sensitive))
-        table.add_row("ignored binary files", "[green]ok[/green]", str(ignored_binary))
-
-        if metadata.get("indexed_files", 0) == 0 or not file_index.get("files"):
-            warnings.append("Context looks empty.")
-        if not file_index.get("files"):
-            warnings.append("file-index.json has zero files.")
-        missing_counters = [key for key in SAFE_SCAN_COUNTERS if key not in metadata]
-        if missing_counters:
-            warnings.append(
-                "metadata.json is missing safe scan counters: "
-                + ", ".join(missing_counters)
-            )
-        if not lceignore_path.exists() and ignored_binary > 0:
-            warnings.append(
-                ".lceignore is missing while heavy/binary files were detected. "
-                "Consider adding project-specific exclusions."
-            )
-
     console.print(table)
-    for warning in warnings:
+    for warning in report.get("warnings", []):
         console.print(f"[yellow]Warning:[/yellow] {warning}")
+    for error in report.get("errors", []):
+        console.print(f"[red]Error:[/red] {error}")
+    for command in report.get("suggested_commands", [])[:5]:
+        console.print(f"[cyan]Suggested:[/cyan] {command}")
 
-    if missing:
+    if report.get("errors") or report.get("missing_files"):
         raise typer.Exit(code=1)

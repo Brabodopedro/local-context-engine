@@ -27,11 +27,15 @@ def test_task_writes_categorized_relevant_files_json(tmp_path: Path, monkeypatch
 
     task("add YouTube private upload after render")
 
-    task_dir = tmp_path / ".ai-context" / "tasks" / "add-youtube-private-upload-after-render"
+    manifest = read_json(tmp_path / ".ai-context" / "tasks" / "index.json")
+    assert manifest["tasks"]
+    latest = manifest["tasks"][-1]
+    assert latest["pack_dir"].startswith("tasks/")
+    task_dir = tmp_path / ".ai-context" / latest["pack_dir"]
     assert (task_dir / "compact-context.md").exists()
-    data = read_json(
-        task_dir / "relevant-files.json"
-    )
+    data = read_json(task_dir / "relevant-files.json")
+    assert data["task_id"] == latest["task_id"]
+    assert data["pack_dir"] == latest["pack_dir"]
     expected_keys = {"primary_files", "secondary_files", "context_files", "avoid_files", "files"}
     assert expected_keys <= set(data)
     assert {file["path"] for file in data["primary_files"]} == {
@@ -104,13 +108,8 @@ def test_ai_video_relevant_files_json_includes_module_role(
 
     task("add YouTube private upload after render")
 
-    data = read_json(
-        tmp_path
-        / ".ai-context"
-        / "tasks"
-        / "add-youtube-private-upload-after-render"
-        / "relevant-files.json"
-    )
+    latest = read_json(tmp_path / ".ai-context" / "tasks" / "index.json")["tasks"][-1]
+    data = read_json(tmp_path / ".ai-context" / latest["pack_dir"] / "relevant-files.json")
     module_roles = {file["path"]: file["module_role"] for file in data["primary_files"]}
     assert data["project_profile"] == "ai-video"
     assert {"render", "post-render", "storage/upload"} <= set(data["detected_pipeline_phases"])
@@ -135,7 +134,8 @@ def test_local_llm_and_compact_prompts_are_written(
     prompt(target="local-llm")
     prompt(target="cline", compact=True)
 
-    task_dir = tmp_path / ".ai-context" / "tasks" / "add-youtube-private-upload-after-render"
+    latest = read_json(tmp_path / ".ai-context" / "tasks" / "index.json")["tasks"][-1]
+    task_dir = tmp_path / ".ai-context" / latest["pack_dir"]
     assert (task_dir / "agent-prompt-local-llm.md").exists()
     assert (task_dir / "agent-prompt-cline-compact.md").exists()
     assert (task_dir / "compact-context.md").exists()

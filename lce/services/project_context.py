@@ -13,24 +13,35 @@ from lce.utils.file_utils import ensure_dir, read_json, slugify, write_json, wri
 
 AGENT_TARGETS = ["hermes", "codex", "cline", "cursor", "local-llm"]
 
-MEMORY_MARKDOWN_FILES = {
+# Always useful for any project type.
+CORE_MEMORY_MARKDOWN_FILES = {
     "project.md": "Project",
     "architecture.md": "Architecture",
     "runbook.md": "Runbook",
     "stack.md": "Stack",
     "env.md": "Environment",
-    "api.md": "API",
-    "database.md": "Database",
-    "frontend.md": "Frontend",
-    "backend.md": "Backend",
-    "mobile.md": "Mobile",
-    "workers.md": "Workers",
-    "docker.md": "Docker",
-    "deployment.md": "Deployment",
     "decisions.md": "Decisions",
     "task-history.md": "Task History",
     "coding-rules.md": "Coding Rules",
     "known-issues.md": "Known Issues",
+}
+
+# Only meaningful when the detected stack/layout suggests the layer exists.
+OPTIONAL_MEMORY_MARKDOWN_FILES = {
+    "api.md": ("API", ("api", "fastapi", "flask", "django", "express")),
+    "database.md": ("Database", ("database", "sql", "postgres", "sqlite", "mongo")),
+    "frontend.md": ("Frontend", ("javascript", "typescript", "react", "vue", "frontend")),
+    "backend.md": ("Backend", ("backend", "fastapi", "django", "flask", "express")),
+    "mobile.md": ("Mobile", ("mobile", "swift", "kotlin", "android", "ios")),
+    "workers.md": ("Workers", ("worker", "workers", "celery", "rq")),
+    "docker.md": ("Docker", ("docker", "docker compose")),
+    "deployment.md": ("Deployment", ("deploy", "kubernetes", "helm")),
+}
+
+# Backward-compatible alias used by older call sites/tests.
+MEMORY_MARKDOWN_FILES = {
+    **CORE_MEMORY_MARKDOWN_FILES,
+    **{name: meta[0] for name, meta in OPTIONAL_MEMORY_MARKDOWN_FILES.items()},
 }
 
 
@@ -52,10 +63,16 @@ class ProjectContextService:
                     path,
                     f"# {target.title()} Prompt\n\nGenerated after a task is created.\n",
                 )
-        for filename, title in MEMORY_MARKDOWN_FILES.items():
+        for filename, title in CORE_MEMORY_MARKDOWN_FILES.items():
             path = self.context_dir / filename
             if not path.exists():
-                write_text(path, self._default_markdown(title))
+                write_text(path, self._default_markdown(title, applicable=True))
+        for filename, (title, _signals) in OPTIONAL_MEMORY_MARKDOWN_FILES.items():
+            path = self.context_dir / filename
+            if path.exists():
+                continue
+            applicable = self._layer_applicable(filename)
+            write_text(path, self._default_markdown(title, applicable=applicable))
 
     def refresh_memory(self) -> dict[str, Any]:
         self.ensure_structure()
@@ -152,13 +169,13 @@ class ProjectContextService:
     def render_context_markdown(self, task_id: str | None = None) -> str:
         context = self.build_context(task_id)
         task = context["current_task"]
-        stack_lines = [f"- {item}" for item in context["stack"]] or ["- Unknown"]
+        stack_lines = [f"- {item}" for item in context["stack"]] or ["- Not detected"]
         important_lines = [
             f"- `{item['path']}`: {item['reason']}" for item in context["important_files"]
-        ] or ["- Unknown"]
+        ] or ["- None listed"]
         validation_lines = [
             f"- `{command}`" for command in context["validation"]
-        ] or ["- Unknown"]
+        ] or ["- No validation commands detected"]
         lines = [
             "# Agent Context",
             "",
@@ -290,11 +307,59 @@ class ProjectContextService:
             "- Do not index or expose secrets.\n",
         )
         if not (self.context_dir / "known-issues.md").exists():
-            write_text(self.context_dir / "known-issues.md", "# Known Issues\n\n- Unknown.\n")
-        for name, title in MEMORY_MARKDOWN_FILES.items():
-            path = self.context_dir / name
-            if not path.exists():
-                write_text(path, self._default_markdown(title))
+            write_text(
+                self.context_dir / "known-issues.md",
+                "# Known Issues\n\nStatus: none recorded\n",
+            )
+        if not (self.context_dir / "decisions.md").exists():
+            write_text(
+                self.context_dir / "decisions.md",
+                self._default_markdown("Decisions", applicable=True),
+            )
+        if not (self.context_dir / "task-history.md").exists():
+            write_text(self.context_dir / "task-history.md", "# Task History\n\n")
+        for filename, (title, _signals) in OPTIONAL_MEMORY_MARKDOWN_FILES.items():
+            path = self.context_dir / filename
+            applicable = self._layer_applicable(filename)
+            if not path.exists() or self._is_placeholder_or_unknown(path):
+                write_text(path, self._default_markdown(title, applicable=applicable))
+
+    def _layer_applicable(self, filename: str) -> bool:
+        meta = OPTIONAL_MEMORY_MARKDOWN_FILES.get(filename)
+        if meta is None:
+            return True
+        _title, signals = meta
+        repo_map = self._repo_map()
+        stack = {item.lower() for item in (repo_map.project.detected_stack if repo_map else [])}
+        directories = {
+            directory.path.lower()
+            for directory in (repo_map.directories if repo_map else [])
+        }
+        haystack = " ".join(sorted(stack | directories | {self.root.name.lower()}))
+        if filename == "docker.md":
+            return (self.root / "Dockerfile").exists() or any(
+                (self.root / name).exists()
+                for name in ("docker-compose.yml", "docker-compose.yaml")
+            ) or "docker" in haystack
+        if filename == "frontend.md":
+            return bool(
+                {"javascript", "typescript"} & stack
+                or any(token in haystack for token in ("frontend", "dashboard", "web"))
+            )
+        if filename == "backend.md":
+            return bool(
+                "python" in stack
+                or any(token in haystack for token in ("backend", "api", "server"))
+            )
+        if filename == "api.md":
+            return any(token in haystack for token in signals) or (self.root / "api").exists()
+        return any(token in haystack for token in signals)
+
+    def _is_placeholder_or_unknown(self, path: Path) -> bool:
+        content = path.read_text(encoding="utf-8", errors="ignore").lower()
+        return "unknown. generated as a placeholder" in content or (
+            "status: not applicable" not in content and "unknown" in content and len(content) < 120
+        )
 
     def _repo_map(self) -> RepoMap | None:
         path = self.context_dir / "repo-map.json"
@@ -393,15 +458,25 @@ class ProjectContextService:
         except Exception:
             return {}
 
-    def _default_markdown(self, title: str) -> str:
+    def _default_markdown(self, title: str, applicable: bool = True) -> str:
+        if not applicable:
+            return (
+                f"# {title}\n\n"
+                "Status: not applicable\n\n"
+                "applicable: false\n\n"
+                "This layer was not detected for the current project stack/layout.\n"
+            )
         return (
             f"# {title}\n\n"
-            "Unknown. Run lce task or update documentation to improve this section.\n"
+            "Status: pending documentation\n\n"
+            "No project-specific notes recorded yet. "
+            "Update this file or run `lce learn`-style notes when available.\n"
         )
 
     def _command_lines(self, commands: list[str]) -> str:
-        suffix = "\n" if commands else "- Unknown\n"
-        return "\n".join(f"- `{command}`" for command in commands) + suffix
+        if not commands:
+            return "- Not detected\n"
+        return "\n".join(f"- `{command}`" for command in commands) + "\n"
 
 
 class HermesContractService:
@@ -531,36 +606,67 @@ class TaskService:
         self.context_dir = context_dir
         self.tasks_dir = context_dir / "tasks"
 
-    def create_task_markdown(self, description: str, relevant_files: list[str]) -> dict[str, Any]:
+    def allocate_task_id(self, description: str) -> str:
+        """Allocate a stable truncated task_id used as pack directory and markdown stem."""
         ensure_dir(self.tasks_dir)
         today = datetime.now().date().isoformat()
         base_slug = slugify(description)
         task_id = f"{today}-{base_slug}"
-        path = self.tasks_dir / f"{task_id}.md"
         counter = 2
-        while path.exists():
+        while self._task_id_exists(task_id):
             task_id = f"{today}-{base_slug}-{counter}"
-            path = self.tasks_dir / f"{task_id}.md"
             counter += 1
+        return task_id
+
+    def _task_id_exists(self, task_id: str) -> bool:
+        if (self.tasks_dir / f"{task_id}.md").exists():
+            return True
+        if (self.tasks_dir / task_id).exists():
+            return True
+        return any(
+            item.get("task_id") == task_id for item in self._load_manifest().get("tasks", [])
+        )
+
+    def create_task_markdown(
+        self,
+        description: str,
+        relevant_files: list[str],
+        *,
+        task_id: str | None = None,
+        pack_dir: str | None = None,
+    ) -> dict[str, Any]:
+        ensure_dir(self.tasks_dir)
+        resolved_task_id = task_id or self.allocate_task_id(description)
+        resolved_pack_dir = pack_dir or f"tasks/{resolved_task_id}"
+        path = self.tasks_dir / f"{resolved_task_id}.md"
         content = self.render_task_file(description, relevant_files)
         write_text(path, content)
         manifest = self._load_manifest()
         entry = {
-            "task_id": task_id,
+            "task_id": resolved_task_id,
             "title": description,
             "path": path.as_posix(),
+            "pack_dir": resolved_pack_dir,
+            "slug": resolved_task_id,
             "status": "pending",
             "created_at": datetime.now(UTC).isoformat(),
             "relevant_files": relevant_files,
         }
+        manifest["tasks"] = [
+            item for item in manifest.get("tasks", []) if item.get("task_id") != resolved_task_id
+        ]
         manifest["tasks"].append(entry)
         manifest["tasks"] = sorted(manifest["tasks"], key=lambda item: item["created_at"])
         write_json(self.tasks_dir / "index.json", manifest)
         return entry
 
     def render_task_file(self, description: str, relevant_files: list[str]) -> str:
-        relevant_lines = [f"- `{path}`" for path in relevant_files] or ["- Unknown"]
-        inspection_lines = [f"- `{path}`" for path in relevant_files[:8]] or ["- Unknown"]
+        relevant_lines = [f"- `{path}`" for path in relevant_files] or [
+            "- None listed yet"
+        ]
+        inspection_lines = [f"- `{path}`" for path in relevant_files[:8]] or [
+            "- None listed yet"
+        ]
         return "\n".join(
             [
                 f"# Task: {description}",
@@ -571,14 +677,11 @@ class TaskService:
                 "",
                 "## Background",
                 "",
-                (
-                    "Generated by LCE from current project context. "
-                    "Unknown details are intentionally marked."
-                ),
+                "Generated by LCE from current project context.",
                 "",
                 "## Current Project Context",
                 "",
-                "See `.ai-context/context` outputs, `project.md`, and `architecture.md`.",
+                "See `.ai-context/project.md`, `.ai-context/architecture.md`, and `lce context`.",
                 "",
                 "## Relevant Files",
                 "",
@@ -595,7 +698,7 @@ class TaskService:
                 "",
                 "## Risks",
                 "",
-                "- Unknown until implementation details are inspected.",
+                "- Review primary files before expanding scope.",
                 "",
                 "## Acceptance Criteria",
                 "",
@@ -604,7 +707,7 @@ class TaskService:
                 "",
                 "## Validation Commands",
                 "",
-                "- Unknown; use `lce context --format json` for detected commands.",
+                "- Use `lce context --format json` for detected commands.",
                 "",
                 "## Notes For Coding Agent",
                 "",
@@ -630,6 +733,22 @@ class TaskService:
         for task in self._load_manifest().get("tasks", []):
             if task.get("task_id") == task_id:
                 return task
+        return None
+
+    def resolve_pack_dir(self, task_id: str | None = "latest") -> Path | None:
+        task = self.load_task(task_id)
+        if not task:
+            return None
+        pack_dir = task.get("pack_dir")
+        if isinstance(pack_dir, str) and pack_dir:
+            candidate = self.context_dir / pack_dir
+            if candidate.is_dir():
+                return candidate
+        resolved_id = task.get("task_id")
+        if isinstance(resolved_id, str) and resolved_id:
+            candidate = self.tasks_dir / resolved_id
+            if candidate.is_dir():
+                return candidate
         return None
 
     def mark_latest_pending_validation(self) -> dict[str, Any] | None:
@@ -674,7 +793,7 @@ class PromptService:
     def _hermes_prompt(self, context: dict[str, Any]) -> str:
         validation_lines = [
             f"- `{command}`" for command in context["validation"]
-        ] or ["- Unknown"]
+        ] or ["- No validation commands detected"]
         return "\n".join(
             [
                 "# Hermes Orchestrator Prompt",
@@ -707,10 +826,10 @@ class PromptService:
         title = task.get("title", "No active task") if task else "No active task"
         relevant_lines = [
             f"- `{item['path']}`: {item['reason']}" for item in context["relevant_context"]
-        ] or ["- Unknown"]
+        ] or ["- None listed"]
         validation_lines = [
             f"- `{command}`" for command in context["validation"]
-        ] or ["- Unknown"]
+        ] or ["- No validation commands detected"]
         return "\n".join(
             [
                 f"# {target.title()} Implementation Prompt",
@@ -744,17 +863,17 @@ class PromptService:
         task = context["current_task"]
         file_lines = [
             f"- `{item['path']}`" for item in context["important_files"][:8]
-        ] or ["- Unknown"]
+        ] or ["- None listed"]
         validation_lines = [
             f"- `{command}`" for command in context["validation"][:4]
-        ] or ["- Unknown"]
+        ] or ["- No validation commands detected"]
         return "\n".join(
             [
                 f"# {target.title()} Compact Prompt",
                 "",
                 f"Project: {context['project']['name']}",
                 f"Task: {task.get('title', 'No active task') if task else 'No active task'}",
-                f"Stack: {', '.join(context['stack']) or 'Unknown'}",
+                f"Stack: {', '.join(context['stack']) or 'Not detected'}",
                 "",
                 "Important files:",
                 *file_lines,
@@ -792,10 +911,10 @@ class HandoffService:
 
     def render_markdown(self, target: str, task_id: str | None = "latest") -> str:
         data = self.build(target, task_id)
-        relevant_lines = [f"- `{path}`" for path in data["relevant_files"]] or ["- Unknown"]
+        relevant_lines = [f"- `{path}`" for path in data["relevant_files"]] or ["- None listed"]
         validation_lines = [
             f"- `{command}`" for command in data["validation_commands"]
-        ] or ["- Unknown"]
+        ] or ["- No validation commands detected"]
         current_task = (
             data["current_task"].get("title", "No active task")
             if data["current_task"]
@@ -832,7 +951,7 @@ class AfterService:
         self.context_dir = context_dir
         self.root = root
 
-    def run(self) -> dict[str, Any]:
+    def run(self, no_scan: bool = False) -> dict[str, Any]:
         project_service = ProjectContextService(self.context_dir, self.root)
         project_service.ensure_structure()
         changed_files = project_service.git_status()["changed_files"]
@@ -854,10 +973,33 @@ class AfterService:
         state_path = ".ai-context/hermes/current-state.json"
         if state_path not in updated_files:
             updated_files.append(state_path)
+
+        scanned = False
+        if not no_scan and (self.context_dir / "file-index.json").exists():
+            from lce.cli.update_cmd import perform_context_refresh
+
+            perform_context_refresh(self.root, self.context_dir)
+            scanned = True
+            updated_files.extend(
+                [
+                    ".ai-context/repo-map.json",
+                    ".ai-context/file-index.json",
+                    ".ai-context/code-intelligence.json",
+                    ".ai-context/code-map.md",
+                    ".ai-context/overview.md",
+                    ".ai-context/agent-context.md",
+                    ".ai-context/metadata.json",
+                    ".ai-context/last-update.json",
+                    ".ai-context/last-update.md",
+                ]
+            )
+
         return {
             "status": "updated",
             "changed_files": changed_files,
             "task_status": "pending_validation" if task else "none",
+            "scanned": scanned,
+            "no_scan": no_scan,
             "updated_context_files": sorted(set(updated_files)),
             "suggested_validation": project_service.detect_commands()["test"]
             or project_service.detect_commands()["build"],
@@ -865,7 +1007,17 @@ class AfterService:
 
 
 class DoctorService:
-    REQUIRED_FILES = [
+    CORE_REQUIRED_FILES = [
+        "config.yml",
+        "overview.md",
+        "code-map.md",
+        "code-intelligence.json",
+        "agent-context.md",
+        "file-index.json",
+        "repo-map.json",
+        "metadata.json",
+    ]
+    HERMES_REQUIRED_FILES = [
         "index.json",
         "project.md",
         "architecture.md",
@@ -879,6 +1031,7 @@ class DoctorService:
         "tasks",
         "prompts",
     ]
+    REQUIRED_FILES = CORE_REQUIRED_FILES + HERMES_REQUIRED_FILES
 
     def __init__(self, context_dir: Path = Path(".ai-context"), root: Path = Path(".")) -> None:
         self.context_dir = context_dir
@@ -919,6 +1072,20 @@ class DoctorService:
         if not any(commands.values()):
             warnings.append("No run/test/build/deploy commands were detected.")
 
+        lceignore_exists = (self.root / ".lceignore").exists()
+        ignored_sensitive = int(metadata.get("ignored_sensitive_files", 0) or 0)
+        secrets_look_filtered = (
+            bool(metadata)
+            and "ignored_sensitive_files" in metadata
+            and ignored_sensitive >= 0
+            and not self._secrets_leaked_into_index()
+        )
+        config_path = self.context_dir / "config.yml"
+        config_has_scan_section = False
+        if config_path.exists():
+            config_text = config_path.read_text(encoding="utf-8", errors="ignore")
+            config_has_scan_section = "scan:" in config_text or "max_file_size_kb" in config_text
+
         ready_for_hermes = (
             self.context_dir.exists()
             and not missing
@@ -930,10 +1097,19 @@ class DoctorService:
         checks = {
             "ai_context_exists": self.context_dir.exists(),
             "required_files_missing": missing,
+            "core_files_present": all(
+                (self.context_dir / name).exists() for name in self.CORE_REQUIRED_FILES
+            ),
+            "hermes_files_present": all(
+                (self.context_dir / name).exists() for name in self.HERMES_REQUIRED_FILES
+            ),
             "context_freshness": context_freshness,
             "registry_entry_exists": registry_entry_exists,
-            "ignored_patterns_configured": (self.context_dir / "config.yml").exists(),
-            "suspicious_secrets_not_indexed": metadata.get("ignored_sensitive_files", 0) >= 0,
+            "config_exists": config_path.exists(),
+            "config_has_scan_settings": config_has_scan_section,
+            "lceignore_present": lceignore_exists,
+            "ignored_sensitive_files": ignored_sensitive,
+            "secrets_appear_filtered": secrets_look_filtered,
             "commands_detected": any(commands.values()),
             "git_status": project_service.git_status(),
             "missing_task_history": not (self.context_dir / "task-history.md").exists(),
@@ -955,6 +1131,22 @@ class DoctorService:
             "checks": checks,
             "commands": commands,
         }
+
+    def _secrets_leaked_into_index(self) -> bool:
+        index_path = self.context_dir / "file-index.json"
+        if not index_path.exists():
+            return False
+        try:
+            data = read_json(index_path)
+        except Exception:
+            return False
+        paths = [str(item.get("path", "")).lower() for item in data.get("files", [])]
+        suspicious = (".env", "credentials.json", "secrets.yml", "secrets.yaml", "id_rsa")
+        return any(
+            path.endswith(name) or path.endswith(f"/{name}") or "/.env." in path
+            for path in paths
+            for name in suspicious
+        )
 
 
 class RegistryFreshness:

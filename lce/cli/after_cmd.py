@@ -17,11 +17,23 @@ def after(
         Path,
         typer.Option("--output", "-o", help="Context folder."),
     ] = Path(".ai-context"),
+    no_scan: Annotated[
+        bool,
+        typer.Option(
+            "--no-scan",
+            help="Skip repository rescan/update after recording handoff state.",
+        ),
+    ] = False,
     json_output: Annotated[bool, typer.Option("--json", help="Print JSON only.")] = False,
 ) -> None:
-    """Refresh project memory after a coding agent modifies files."""
+    """Refresh project memory after coding changes.
+
+    By default this also rescans the repository and refreshes code-context
+    artifacts (file index, code map, agent context). Use --no-scan to only
+    update task/handoff memory without rescanning source files.
+    """
     try:
-        result = AfterService(output).run()
+        result = AfterService(output).run(no_scan=no_scan)
     except Exception as error:
         if json_output:
             print_json_error(exception_code(error), str(error), ["lce update --json"])
@@ -31,3 +43,7 @@ def after(
         return
     console.print(f"[green]{result['status']}[/green]")
     console.print(f"Changed files: {len(result['changed_files'])}")
+    if result.get("scanned"):
+        console.print("[green]Rescanned repository and refreshed code context.[/green]")
+    elif no_scan:
+        console.print("[yellow]Skipped rescan (--no-scan).[/yellow]")

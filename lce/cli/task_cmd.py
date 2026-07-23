@@ -44,30 +44,50 @@ def task(
     """Generate a deterministic task-specific context pack."""
     service = TaskService(output)
     if task_description is None:
-        raise typer.BadParameter("Provide a task description, list, latest, or show <id>.")
+        message = (
+            'No task description provided. Examples: '
+            'lce task "add auth", lce task list, lce task latest, lce task show <id>.'
+        )
+        if json_output:
+            print_json_error(
+                "TASK_DESCRIPTION_REQUIRED",
+                message,
+                ['lce task "Describe the work"', "lce task list"],
+            )
+        raise typer.BadParameter(message)
     if task_description == "list":
         result = service.list_tasks()
+        tasks = result.get("tasks", [])
         if json_output:
             print_json(ok(result))
+        elif not tasks:
+            console.print("[yellow]No tasks yet. Run:[/yellow] lce task \"Describe the work\"")
         else:
-            for item in result.get("tasks", []):
+            for item in tasks:
                 console.print(f"{item['task_id']} [{item['status']}] {item['title']}")
         return
     if task_description == "latest":
-        result = service.latest() or {}
+        result = service.latest()
         if json_output:
-            print_json(ok(result))
+            print_json(ok(result or {}))
+        elif not result:
+            console.print("[yellow]No tasks yet. Run:[/yellow] lce task \"Describe the work\"")
         else:
-            console.print(result or "[yellow]No tasks found.[/yellow]")
+            console.print(result)
         return
     if task_description == "show":
         if not task_id:
-            raise typer.BadParameter("Usage: lce task show <task_id>")
-        result = service.load_task(task_id) or {}
+            message = "Usage: lce task show <task_id>"
+            if json_output:
+                print_json_error("TASK_ID_REQUIRED", message, ["lce task list"])
+            raise typer.BadParameter(message)
+        result = service.load_task(task_id)
         if json_output:
-            print_json(ok(result))
+            print_json(ok(result or {}))
+        elif not result:
+            console.print(f"[yellow]Task not found:[/yellow] {task_id}")
         else:
-            console.print(result or f"[yellow]Task not found: {task_id}[/yellow]")
+            console.print(result)
         return
 
     store = ContextStore(output)
@@ -81,21 +101,26 @@ def task(
             )
         raise typer.BadParameter("Run `lce scan .` before generating a task context.")
 
+    allocated_task_id = service.allocate_task_id(task_description)
+    pack_dir = f"tasks/{allocated_task_id}"
     file_index = store.read_file_index()
     context = generate_task_context(
         file_index,
         task_description,
         budget=load_task_budget(output),
         profile=load_project_profile(output),
+        slug=allocated_task_id,
     )
-    task_dir = output / "tasks" / context.slug
+    task_dir = output / "tasks" / allocated_task_id
     write_text(task_dir / "task-context.md", render_task_context(context))
     write_text(task_dir / "compact-context.md", render_compact_context(context, file_index))
     write_json(
         task_dir / "relevant-files.json",
         {
             "task": context.task,
+            "task_id": allocated_task_id,
             "slug": context.slug,
+            "pack_dir": pack_dir,
             "project_profile": context.project_profile,
             "context_budget": {
                 "max_primary_files": context.max_primary_files,
@@ -116,15 +141,22 @@ def task(
     write_text(task_dir / "validation-checklist.md", render_validation_checklist(context))
     write_text(task_dir / "agent-prompt.md", render_agent_prompt(context, "generic"))
     relevant_paths = [file.path for file in context.primary_files + context.secondary_files]
-    task_entry = service.create_task_markdown(task_description, relevant_paths)
+    task_entry = service.create_task_markdown(
+        task_description,
+        relevant_paths,
+        task_id=allocated_task_id,
+        pack_dir=pack_dir,
+    )
     ProjectContextService(output).refresh_memory()
     result = {
         "task_id": task_entry["task_id"],
         "path": task_entry["path"],
+        "pack_dir": task_entry["pack_dir"],
         "status": "created",
         "next_commands": [
             f"lce context --task {task_entry['task_id']} --format json",
             f"lce prompt --target hermes --task {task_entry['task_id']}",
+            f"lce prompt --target cline --task {task_entry['task_id']}",
         ],
     }
 
@@ -132,6 +164,7 @@ def task(
         print_json(ok(result))
         return
     console.print(f"[green]Generated task context:[/green] {task_dir}")
+    console.print(f"Task id: [bold]{allocated_task_id}[/bold]")
     console.print(f"Primary files: [bold]{len(context.primary_files)}[/bold]")
     console.print(f"Secondary files: [bold]{len(context.secondary_files)}[/bold]")
     console.print(f"Context files: [bold]{len(context.context_files)}[/bold]")

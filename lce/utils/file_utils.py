@@ -29,9 +29,21 @@ def read_json(path: Path) -> Any:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def slugify(value: str) -> str:
+DEFAULT_SLUG_MAX_LENGTH = 80
+
+
+def slugify(value: str, max_length: int = DEFAULT_SLUG_MAX_LENGTH) -> str:
+    """Build a filesystem-safe slug, truncated to avoid OS path limits."""
     slug = re.sub(r"[^a-z0-9]+", "-", value.lower()).strip("-")
-    return slug or "task"
+    if not slug:
+        slug = "task"
+    if max_length <= 0 or len(slug) <= max_length:
+        return slug
+    digest = sha256(slug.encode("utf-8")).hexdigest()[:8]
+    # Keep readable prefix and a stable short hash suffix.
+    keep = max(max_length - 9, 8)
+    prefix = slug[:keep].rstrip("-")
+    return f"{prefix}-{digest}"
 
 
 def content_hash(path: Path) -> str:

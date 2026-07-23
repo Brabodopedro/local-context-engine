@@ -23,6 +23,11 @@ MAIN_GUARD_RE = re.compile(r'if\s+__name__\s*==\s*[\'"]__main__[\'"]')
 def detect_entry_points(root: Path, indexed_paths: set[str]) -> list[EntryPoint]:
     entry_points: list[EntryPoint] = []
     for relative_path in sorted(indexed_paths):
+        normalized = relative_path.replace("\\", "/")
+        if normalized.startswith("tests/") or "/tests/" in normalized:
+            continue
+        if normalized.startswith("test/") or normalized.startswith("__tests__/"):
+            continue
         path = root / relative_path
         if not path.exists() or path.suffix not in {".py", ".js", ".jsx", ".ts", ".tsx"}:
             continue

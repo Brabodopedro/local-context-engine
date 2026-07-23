@@ -24,39 +24,49 @@ from lce.store.context_store import ContextStore
 
 console = Console()
 
+DEFAULT_CONFIG_BODY = """version: 1
+profile: {profile}
+context_dir: .ai-context
+default_output: .ai-context
+scan:
+  max_file_size_kb: 500
+task:
+  max_primary_files: 5
+  max_secondary_files: 8
+  max_context_files: 10
+  max_avoid_files: 20
+"""
 
-def update(
-    path: Annotated[
-        Path,
-        typer.Option("--path", "-p", help="Repository root to update."),
-    ] = Path("."),
-    output: Annotated[
-        Path,
-        typer.Option("--output", "-o", help="Output context folder."),
-    ] = Path(".ai-context"),
-    json_output: Annotated[
-        bool,
-        typer.Option("--json", help="Print machine-readable JSON only."),
-    ] = False,
-) -> None:
-    """Refresh .ai-context after files are added, modified, or removed."""
-    if not output.exists():
-        if json_output:
-            print_json_error(
-                "CONTEXT_NOT_INITIALIZED",
-                ".ai-context was not found. Run lce init or lce update first.",
-                ["lce init", "lce scan .", "lce update --json"],
-            )
-        raise typer.BadParameter("Missing .ai-context/. Run `lce init` and `lce scan .` first.")
-    if not (output / "file-index.json").exists():
-        if json_output:
-            print_json_error(
-                "CONTEXT_NOT_SCANNED",
-                ".ai-context/file-index.json was not found. Run lce scan . first.",
-                ["lce scan .", "lce update --json"],
-            )
-        raise typer.BadParameter("Missing .ai-context/file-index.json. Run `lce scan .` first.")
 
+def ensure_config_defaults(output: Path) -> None:
+    """Fill missing config keys without wiping an existing profile."""
+    config_path = output / "config.yml"
+    profile = load_project_profile(output)
+    if not config_path.exists():
+        config_path.write_text(
+            DEFAULT_CONFIG_BODY.format(profile=profile),
+            encoding="utf-8",
+        )
+        return
+    text = config_path.read_text(encoding="utf-8", errors="ignore")
+    needs_rewrite = False
+    if "profile:" not in text:
+        needs_rewrite = True
+    if "scan:" not in text or "max_file_size_kb:" not in text:
+        needs_rewrite = True
+    if "task:" not in text or "max_primary_files:" not in text:
+        needs_rewrite = True
+    if needs_rewrite:
+        # Preserve detected profile; rewrite a complete deterministic template.
+        config_path.write_text(
+            DEFAULT_CONFIG_BODY.format(profile=profile),
+            encoding="utf-8",
+        )
+
+
+def perform_context_refresh(path: Path, output: Path) -> UpdateSummary:
+    """Rescan repository and rewrite core + Hermes memory artifacts."""
+    ensure_config_defaults(output)
     store = ContextStore(output)
     previous_index = store.read_file_index()
     scan_config = load_scan_config(output)
@@ -105,13 +115,55 @@ def update(
     store.write_json("metadata.json", metadata)
     store.write_json("last-update.json", summary)
     store.write_text("last-update.md", render_last_update(summary))
-    memory = ProjectContextService(output, path).refresh_memory()
+    ProjectContextService(output, path).refresh_memory()
+    return summary
+
+
+def update(
+    path: Annotated[
+        Path,
+        typer.Option("--path", "-p", help="Repository root to update."),
+    ] = Path("."),
+    output: Annotated[
+        Path,
+        typer.Option("--output", "-o", help="Output context folder."),
+    ] = Path(".ai-context"),
+    json_output: Annotated[
+        bool,
+        typer.Option("--json", help="Print machine-readable JSON only."),
+    ] = False,
+) -> None:
+    """Refresh .ai-context after files are added, modified, or removed."""
+    if not output.exists():
+        if json_output:
+            print_json_error(
+                "CONTEXT_NOT_INITIALIZED",
+                ".ai-context was not found. Run lce init or lce update first.",
+                ["lce init", "lce scan .", "lce update --json"],
+            )
+        raise typer.BadParameter("Missing .ai-context/. Run `lce init` and `lce scan .` first.")
+    if not (output / "file-index.json").exists():
+        if json_output:
+            print_json_error(
+                "CONTEXT_NOT_SCANNED",
+                ".ai-context/file-index.json was not found. Run lce scan . first.",
+                ["lce scan .", "lce update --json"],
+            )
+        raise typer.BadParameter("Missing .ai-context/file-index.json. Run `lce scan .` first.")
+
+    summary = perform_context_refresh(path, output)
+    memory_files = [
+        ".ai-context/index.json",
+        ".ai-context/hermes/project-brief.json",
+        ".ai-context/hermes/tool-contract.json",
+        ".ai-context/hermes/current-state.json",
+    ]
 
     if json_output:
         print_json(ok(
             {
                 "status": "updated",
-                "updated_at": updated_at,
+                "updated_at": summary.updated_at,
                 "added_files": summary.added_files,
                 "modified_files": summary.modified_files,
                 "removed_files": summary.removed_files,
@@ -125,7 +177,7 @@ def update(
                     ".ai-context/metadata.json",
                     ".ai-context/last-update.json",
                     ".ai-context/last-update.md",
-                    *memory["updated_context_files"],
+                    *memory_files,
                 ],
             }
         ))
