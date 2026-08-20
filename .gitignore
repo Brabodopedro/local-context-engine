@@ -11,3 +11,4 @@ dist/
 .coverage
 coverage/
 .DS_Store
+scripts/fix-windows-install-report.txt

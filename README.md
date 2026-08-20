@@ -38,13 +38,55 @@ Then paste the generated prompt into your AI coding agent. The prompt tells the 
 
 Run `lce update` after code changes to refresh `.ai-context/` and record added, modified, removed, and unchanged indexed files.
 
-## Install Locally
+## Install
+
+### Recommended: pipx (CLI usage)
+
+Install from a local clone so the `lce` command is isolated and does not touch the global Python site-packages:
+
+```bash
+pipx install .
+```
+
+On Windows, if your username contains spaces, configure space-free pipx paths **before** installing:
+
+```powershell
+[Environment]::SetEnvironmentVariable("PIPX_HOME", "C:\pipx", "User")
+[Environment]::SetEnvironmentVariable("PIPX_BIN_DIR", "C:\pipx\bin", "User")
+$env:PIPX_HOME = "C:\pipx"
+$env:PIPX_BIN_DIR = "C:\pipx\bin"
+# Ensure C:\pipx\bin is on your user PATH, then:
+pipx ensurepath
+pipx install --force .
+```
+
+After installation, `lce` should resolve to `C:\pipx\bin\lce.exe` (Windows) or `~/.local/bin/lce` (Unix).
+
+There is no `lce --version` flag. Check the installed package metadata instead:
+
+```bash
+pipx runpip local-context-engine show local-context-engine
+```
+
+### Fix conflicting Windows installs
+
+If multiple `lce.exe` copies exist (for example a global/editable pip install plus an old pipx install), run:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\fix-windows-install.ps1
+```
+
+The script uninstalls conflicting installs, reconfigures pipx paths without spaces, reinstalls from the local repository, runs tests in `.venv`, and validates `lce doctor` on a project that already has `.ai-context`.
+
+### Development install
 
 ```bash
 python -m venv .venv
-source .venv/bin/activate
+source .venv/bin/activate   # Windows: .\.venv\Scripts\Activate.ps1
 pip install -e ".[dev]"
 ```
+
+Do **not** install the CLI globally with plain `pip install` for day-to-day use. Prefer pipx for the `lce` command and a project `.venv` for development/tests.
 
 ## CLI Commands
 
