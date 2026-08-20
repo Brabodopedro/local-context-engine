@@ -17,7 +17,27 @@ Implementation rules:
 - Do not modify Dockerfile unless the task requires dependency/container changes.
 - Explain before editing files outside primary_files.
 - Avoid unrelated changes and broad refactors.
-- Update tests when behavior changes.
 - Provide validation steps and any commands run.
+
+Required tests (mandatory for delivery):
+- Follow the project's existing test conventions (fixtures, factories, helpers, naming).
+- Add or update unit tests for changed units, functions, and services.
+- Add or update feature/integration tests that exercise the requirement end-to-end.
+- Map automated tests to acceptance criteria so every requested requirement is covered.
+- Run the relevant test suite and report results before considering the task done.
+
+Requirements traceability (mandatory for delivery):
+- Detail every functional and non-functional requirement before implementing it.
+- Create `docs/requirements-traceability/add-jwt-auth-requirements.md` once the task is done.
+- Map each requirement to the file paths and line ranges where it was completed.
+- Map each test scenario to the unit and feature/integration tests that cover it.
+- List any deferred requirement explicitly instead of omitting it.
+
+Definition of done:
+- Code change is implemented.
+- Unit tests and feature/integration tests exist or were updated.
+- Automated tests cover the requested requirements/acceptance criteria.
+- Relevant test suite was executed successfully.
+- `docs/requirements-traceability/add-jwt-auth-requirements.md` is written and complete.
 
 Target guidance: Use your coding-agent tools with a narrow initial context.

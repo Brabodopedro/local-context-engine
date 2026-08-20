@@ -7,6 +7,7 @@ from lce.generators.task_context_generator import (
     detect_task_intents,
     files_to_avoid,
     generate_task_context,
+    traceability_doc_path,
 )
 from lce.models.context_models import FileIndex, RepoMap, TaskContext, TaskRelevantFile
 from lce.scanner.scan_config import TaskBudget
@@ -155,6 +156,9 @@ def render_requirements(spec: SpecContext) -> str:
         "## Non-functional Requirements",
         "",
         "- Keep the implementation deterministic and testable.",
+        "- Deliver unit tests and feature/integration tests with the implementation.",
+        "- Follow existing project test conventions instead of inventing a new style.",
+        "- Deliver a requirements traceability markdown mapping requirements to code locations.",
         "- Avoid unnecessary new dependencies.",
         "- Keep changes scoped to the approved plan.",
         "",
@@ -355,7 +359,10 @@ def _implementation_steps(context: TaskContext) -> list[str]:
         "3. Inspect additional primary files only as needed.",
         "4. Draft the smallest implementation plan that satisfies the accepted criteria.",
         "5. Ask for approval before editing files.",
-        "6. Implement, test, and regenerate LCE context after changes.",
+        "6. Implement the change, then add unit and feature/integration tests.",
+        "7. Run the relevant test suite and regenerate LCE context after changes.",
+        f"8. Write `{traceability_doc_path(context.slug)}` mapping each requirement "
+        "to the files and line ranges where it was completed.",
     ]
 
 
@@ -364,7 +371,11 @@ def _acceptance_criteria(description: str) -> list[str]:
         f"- [ ] The approved implementation addresses: {description}.",
         "- [ ] Primary and secondary affected files have been reviewed before editing.",
         "- [ ] Open questions have been answered or explicitly deferred.",
-        "- [ ] Tests or manual validation steps cover the changed behavior.",
+        "- [ ] Unit tests cover the changed logic using project test conventions.",
+        "- [ ] Feature/integration tests cover the requested requirement flow.",
+        "- [ ] Every acceptance criterion / requested requirement has automated coverage.",
+        "- [ ] The relevant test suite was executed successfully.",
+        "- [ ] The requirements traceability markdown lists every requirement and where it landed.",
         "- [ ] `lce update` has been run after implementation changes.",
         "- [ ] Avoid files were not modified unless explicitly required.",
     ]
@@ -383,7 +394,12 @@ def _risk_lines(context: TaskContext) -> list[str]:
 
 def _validation_checklist() -> list[str]:
     return [
-        "- [ ] Run tests.",
+        "- [ ] Identify and reuse the project's standard test patterns.",
+        "- [ ] Add or update unit tests for changed logic.",
+        "- [ ] Add or update feature/integration tests for the requirement flow.",
+        "- [ ] Confirm automated coverage for every requested requirement.",
+        "- [ ] Run the relevant test suite and ensure it passes.",
+        "- [ ] Write the requirements traceability markdown (requirement -> file + lines).",
         "- [ ] Run `lce update` after changes.",
         "- [ ] Verify generated context still works.",
         "- [ ] Verify no sensitive files were indexed.",

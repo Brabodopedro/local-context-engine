@@ -12,6 +12,7 @@ from lce.generators.task_context_generator import (
     render_compact_agent_prompt,
     render_compact_context,
     render_task_context,
+    traceability_doc_path,
 )
 from lce.models.context_models import FileIndex, FileInfo, TaskContext, TaskRelevantFile
 from lce.scanner.scan_config import TaskBudget
@@ -256,6 +257,43 @@ def test_prompt_instructs_agent_to_inspect_primary_files_first() -> None:
     assert "Inspect primary files first" in prompt
     assert "Inspect secondary files only if needed" in prompt
     assert "Do not modify migrations unless the task requires schema changes" in prompt
+
+
+def test_prompt_requires_unit_and_feature_tests() -> None:
+    context = generate_task_context(
+        FileIndex(files=[make_file("app/auth.py", ["auth"])]),
+        "add JWT authentication",
+    )
+    prompt = render_agent_prompt(context, "cursor")
+    rendered = render_task_context(context)
+    compact = render_compact_agent_prompt(context, "local-llm")
+
+    assert "Required tests (mandatory for delivery)" in prompt
+    assert "unit tests" in prompt.lower()
+    assert "feature/integration tests" in prompt.lower()
+    assert "acceptance criteria" in prompt.lower()
+    assert "## Required Tests" in rendered
+    assert "Add or update unit tests covering the changed logic." in rendered
+    assert "Include in the plan: unit tests, feature/integration tests" in compact
+
+
+def test_prompt_requires_requirements_traceability_document() -> None:
+    context = generate_task_context(
+        FileIndex(files=[make_file("app/auth.py", ["auth"])]),
+        "add JWT authentication",
+    )
+    doc_path = traceability_doc_path(context.slug)
+    prompt = render_agent_prompt(context, "cursor")
+    rendered = render_task_context(context)
+    compact = render_compact_agent_prompt(context, "local-llm")
+
+    assert doc_path == f"docs/requirements-traceability/{context.slug}-requirements.md"
+    assert "Requirements traceability (mandatory for delivery)" in prompt
+    assert doc_path in prompt
+    assert "## Requirements Traceability" in rendered
+    assert doc_path in rendered
+    assert "line ranges where it was completed" in rendered
+    assert doc_path in compact
 
 
 def test_primary_files_are_capped_by_default_budget() -> None:

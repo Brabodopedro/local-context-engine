@@ -66,8 +66,38 @@ INTENT_KEYWORDS = {
     "api": {"api", "endpoint", "route", "controller"},
 }
 
+REQUIRED_TEST_RULES = [
+    "Follow the project's existing test conventions (fixtures, factories, helpers, naming).",
+    "Add or update unit tests for changed units, functions, and services.",
+    "Add or update feature/integration tests that exercise the requirement end-to-end.",
+    "Map automated tests to acceptance criteria so every requested requirement is covered.",
+    "Run the relevant test suite and report results before considering the task done.",
+]
+
+TRACEABILITY_DOC_DIR = "docs/requirements-traceability"
+
+
+def traceability_doc_path(slug: str) -> str:
+    return f"{TRACEABILITY_DOC_DIR}/{slug}-requirements.md"
+
+
+def requirements_traceability_rules(slug: str) -> list[str]:
+    return [
+        "Detail every functional and non-functional requirement before implementing it.",
+        f"Create `{traceability_doc_path(slug)}` once the task is done.",
+        "Map each requirement to the file paths and line ranges where it was completed.",
+        "Map each test scenario to the unit and feature/integration tests that cover it.",
+        "List any deferred requirement explicitly instead of omitting it.",
+    ]
+
+
 DEFAULT_VALIDATION_CHECKLIST = [
-    "Run the relevant test suite.",
+    "Identify the project's standard test patterns (fixtures, factories, helpers, naming).",
+    "Add or update unit tests covering the changed logic.",
+    "Add or update feature/integration tests covering the requested requirement flow.",
+    "Confirm every acceptance criterion / requested requirement has automated test coverage.",
+    "Run the relevant test suite and ensure it passes.",
+    "Write the requirements traceability markdown (requirement -> file + lines).",
     "Run the project formatter or linter if available.",
     "Verify the changed workflow manually when practical.",
     "Confirm unrelated files were not modified.",
@@ -418,7 +448,20 @@ def render_task_context(context: TaskContext) -> str:
         "5. Avoid migrations unless the task requires schema changes.",
         "6. Avoid Dockerfile unless the task requires dependency or container changes.",
         "7. Make the smallest change that satisfies the task.",
-        "8. Add or update tests for changed behavior.",
+        "8. Follow existing test conventions before creating new helpers.",
+        "9. Add or update unit tests for changed logic.",
+        "10. Add or update feature/integration tests for the requirement flow.",
+        "11. Ensure every requested acceptance criterion has automated coverage.",
+        "12. Run the relevant test suite and report results.",
+        "13. Write the requirements traceability markdown for the delivered requirements.",
+        "",
+        "## Required Tests",
+        "",
+        *[f"- {item}" for item in REQUIRED_TEST_RULES],
+        "",
+        "## Requirements Traceability",
+        "",
+        *[f"- {item}" for item in requirements_traceability_rules(context.slug)],
         "",
         "## Validation Checklist",
         "",
@@ -439,7 +482,9 @@ def render_risk_map(context: TaskContext) -> str:
         "- Keep changes scoped to primary files unless investigation requires more context.",
         "- Avoid environment files and migrations unless the task explicitly requires them.",
         "- Avoid Dockerfile unless dependency or container changes are required.",
-        "- Prefer adding tests near changed code.",
+        "- Prefer adding tests near changed code, following project conventions.",
+        "- Missing unit or feature tests for requested requirements is a delivery risk.",
+        "- Delivering without the requirements traceability markdown is a delivery risk.",
         "",
         "## Avoid Files",
         "",
@@ -527,6 +572,10 @@ def render_agent_prompt(context: TaskContext, target: str) -> str:
         "claude": "Use Claude Code with the primary files as initial context.",
         "generic": "Use your coding-agent tools with a narrow initial context.",
     }.get(target, "Use your coding-agent tools with a narrow initial context.")
+    test_rules = "".join(f"- {rule}\n" for rule in REQUIRED_TEST_RULES)
+    traceability_rules = "".join(
+        f"- {rule}\n" for rule in requirements_traceability_rules(context.slug)
+    )
     return (
         f"You are working on this task: {context.task}\n\n"
         f"This context pack was generated using the `{context.project_profile}` profile.\n"
@@ -548,8 +597,17 @@ def render_agent_prompt(context: TaskContext, target: str) -> str:
         "- Do not modify Dockerfile unless the task requires dependency/container changes.\n"
         "- Explain before editing files outside primary_files.\n"
         "- Avoid unrelated changes and broad refactors.\n"
-        "- Update tests when behavior changes.\n"
         "- Provide validation steps and any commands run.\n\n"
+        "Required tests (mandatory for delivery):\n"
+        f"{test_rules}\n"
+        "Requirements traceability (mandatory for delivery):\n"
+        f"{traceability_rules}\n"
+        "Definition of done:\n"
+        "- Code change is implemented.\n"
+        "- Unit tests and feature/integration tests exist or were updated.\n"
+        "- Automated tests cover the requested requirements/acceptance criteria.\n"
+        "- Relevant test suite was executed successfully.\n"
+        f"- `{traceability_doc_path(context.slug)}` is written and complete.\n\n"
         f"Target guidance: {target_note}"
     )
 
@@ -580,6 +638,10 @@ def render_compact_agent_prompt(context: TaskContext, target: str) -> str:
         "- Do not inspect secondary/context files unless primary files are insufficient.\n"
         "- Do not edit migrations unless schema changes are explicitly required.\n"
         "- Do not edit Dockerfiles unless dependency/container changes are explicitly required.\n"
+        "- Include in the plan: unit tests, feature/integration tests, and requirement coverage.\n"
+        "- Follow existing project test conventions instead of inventing a new test style.\n"
+        "- Include in the plan the requirements traceability markdown "
+        f"`{traceability_doc_path(context.slug)}`.\n"
     )
 
 

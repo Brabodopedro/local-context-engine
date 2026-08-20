@@ -10,7 +10,12 @@ AGENT_RULES = """# Agent Rules
 - Do not modify environment files unless explicitly requested.
 - Do not modify migrations unless explicitly requested.
 - Prefer small, focused changes.
-- Update tests when behavior changes.
+- Follow existing test conventions (fixtures, factories, helpers, naming).
+- Add or update unit tests for changed logic.
+- Add or update feature/integration tests for the requirement flow.
+- Cover every requested acceptance criterion with automated tests.
+- Detail every functional and non-functional requirement before implementing it.
+- Record where each requirement was completed in the task traceability markdown.
 - Update documentation when public behavior changes.
 """
 
@@ -77,7 +82,12 @@ def generate_agent_context(
             "- Do not modify environment files unless explicitly requested.",
             "- Do not modify migrations unless explicitly requested.",
             "- Prefer small, focused changes.",
-            "- Update tests when behavior changes.",
+            "- Follow existing test conventions (fixtures, factories, helpers, naming).",
+            "- Add or update unit tests for changed logic.",
+            "- Add or update feature/integration tests for the requirement flow.",
+            "- Cover every requested acceptance criterion with automated tests.",
+            "- Detail every functional and non-functional requirement before implementing it.",
+            "- Record where each requirement was completed in the task traceability markdown.",
             "- Update documentation when public behavior changes.",
             "",
             "## Recommended Workflow For AI Agents",
@@ -87,7 +97,9 @@ def generate_agent_context(
             "3. For a specific task, read the generated task context in `tasks/<slug>/`.",
             "4. Open only relevant source files before expanding the search.",
             "5. Avoid unrelated refactors.",
-            "6. Update tests and documentation when behavior changes.",
+            "6. Implement the change, then add unit and feature/integration tests.",
+            "7. Run the relevant test suite and update documentation when behavior changes.",
+            "8. Record each delivered requirement and its location in the traceability markdown.",
             "",
         ]
     )

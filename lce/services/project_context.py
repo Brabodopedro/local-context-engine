@@ -303,7 +303,12 @@ class ProjectContextService:
             self.context_dir / "coding-rules.md",
             "# Coding Rules\n\n"
             "- Prefer small, focused changes.\n"
-            "- Update tests when behavior changes.\n"
+            "- Follow existing test conventions (fixtures, factories, helpers, naming).\n"
+            "- Add or update unit tests for changed logic.\n"
+            "- Add or update feature/integration tests for the requirement flow.\n"
+            "- Cover every requested acceptance criterion with automated tests.\n"
+            "- Detail every functional and non-functional requirement before implementing it.\n"
+            "- Record where each requirement was completed in the task traceability markdown.\n"
             "- Do not index or expose secrets.\n",
         )
         if not (self.context_dir / "known-issues.md").exists():
