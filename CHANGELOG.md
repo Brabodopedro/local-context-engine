@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Task keyword tokenizer stripped accented characters into fragments (e.g. "programação" split into "programa"/"o" at the cedilla), so Portuguese task titles could never match unaccented file/symbol names. Keywords are now accent-folded before matching.
+- Added Portuguese stopwords (articles, prepositions, pronouns, and common PBI opener verbs like "ajustar"/"corrigir") so they no longer dilute relevance scoring the way English stopwords already prevented for English task titles.
+
+### Changed
+
+- `lce task`, `lce prompt`, and the compact-context output now explicitly instruct the coding agent to treat primary/secondary files as the scope of the task and to state — rather than silently search around — when that scope is insufficient.
+
 ## 1.3.0
 
 ### Added

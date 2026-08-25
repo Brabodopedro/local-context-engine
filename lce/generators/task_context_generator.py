@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -24,7 +25,7 @@ TASK_KEYWORDS = {
     ("render",): ["render", "worker", "ffmpeg", "video", "output"],
 }
 
-TASK_STOPWORDS = {
+_EN_TASK_STOPWORDS = {
     "file",
     "files",
     "source",
@@ -44,6 +45,34 @@ TASK_STOPWORDS = {
     "change",
     "improve",
 }
+
+# Written with accents already stripped — _tokenize() strips accents before
+# matching, so "não"/"após" only match here as "nao"/"apos".
+_PT_TASK_STOPWORDS = {
+    # Articles, prepositions, conjunctions, pronouns: short and everywhere,
+    # so left unfiltered they outweigh the one or two words that actually
+    # describe the task (e.g. "de", "da", "para", "com" appear in nearly
+    # every Portuguese sentence and in plenty of file summaries too).
+    "de", "da", "do", "das", "dos", "em", "no", "na", "nos", "nas",
+    "um", "uma", "uns", "umas", "ao", "aos", "os", "as", "ou", "se",
+    "por", "com", "que", "sem", "sob", "para", "pelo", "pela", "pelos", "pelas",
+    "este", "esta", "esse", "essa", "isso", "isto",
+    "seu", "sua", "seus", "suas", "meu", "minha", "meus", "minhas",
+    "nosso", "nossa", "ele", "ela", "eles", "elas", "mas", "como",
+    "quando", "onde", "porque", "pois", "tambem", "entao", "apenas",
+    "ainda", "mais", "menos", "muito", "pouco", "todo", "toda", "todos",
+    "todas", "cada", "outro", "outra", "outros", "outras", "nao",
+    # Portuguese equivalents of the generic English stopwords above, plus the
+    # boilerplate action verbs that open nearly every PBI title ("Ajustar
+    # geracao de lote...", "Corrigir X...") without saying anything about
+    # which files the task touches.
+    "arquivo", "arquivos", "codigo", "modulo", "projeto", "sistema",
+    "dados", "logica", "implementacao", "adicionar", "apos", "antes",
+    "criar", "atualizar", "alterar", "melhorar",
+    "ajustar", "corrigir", "implementar", "resolver",
+}
+
+TASK_STOPWORDS = _EN_TASK_STOPWORDS | _PT_TASK_STOPWORDS
 
 INTENT_KEYWORDS = {
     "auth": {"auth", "login", "jwt", "token", "session", "user"},
@@ -509,6 +538,9 @@ def render_compact_context(context: TaskContext, file_index: FileIndex) -> str:
             "2. Inspect only the most relevant primary file.",
             "3. Expand to other primary files only if needed.",
             "4. Do not inspect secondary/context files upfront.",
+            "5. Treat this file list as the scope of the task — do not run additional",
+            "   repo-wide search (grep/glob) before explicitly stating these files are",
+            "   insufficient and naming what's missing.",
             "",
         ]
     )
@@ -540,6 +572,9 @@ def render_agent_prompt(context: TaskContext, target: str) -> str:
         f"{primary}\n"
         "6. Inspect secondary files only if needed, when primary files are insufficient:\n"
         f"{secondary}\n\n"
+        "7. These primary/secondary files ARE the scope of this task. Do not run additional\n"
+        "   repo-wide search or grep before confirming they are insufficient — if they are,\n"
+        "   say so explicitly and name what specifically is missing before searching further.\n\n"
         "Implementation rules:\n"
         "- For local LLMs, keep the first implementation pass focused on primary_files.\n"
         "- Do not modify avoid files unless explicitly required:\n"
@@ -578,6 +613,8 @@ def render_compact_agent_prompt(context: TaskContext, target: str) -> str:
         "- Do not open all primary files upfront.\n"
         "- Do not open all files upfront.\n"
         "- Do not inspect secondary/context files unless primary files are insufficient.\n"
+        "- Do not search or grep the repository beyond primary_files/secondary_files unless\n"
+        "  you have explicitly stated they are insufficient and named what's missing.\n"
         "- Do not edit migrations unless schema changes are explicitly required.\n"
         "- Do not edit Dockerfiles unless dependency/container changes are explicitly required.\n"
     )
@@ -962,8 +999,21 @@ def _take_category(
     return [candidate.file for candidate in candidates if candidate.category == category][:limit]
 
 
+def _strip_accents(value: str) -> str:
+    """Fold "programação" -> "programacao" so it matches unaccented identifiers.
+
+    Code and file names almost never carry diacritics even in a Portuguese
+    codebase (identifiers are typically ASCII), so a task keyword that keeps
+    its accent would never match anything — the regex below would just split
+    it into fragments at each accented character instead.
+    """
+    decomposed = unicodedata.normalize("NFKD", value)
+    return "".join(char for char in decomposed if not unicodedata.combining(char))
+
+
 def _tokenize(value: str) -> list[str]:
-    return [token for token in re.findall(r"[a-z0-9]+", value.lower()) if len(token) >= 2]
+    normalized = _strip_accents(value.lower())
+    return [token for token in re.findall(r"[a-z0-9]+", normalized) if len(token) >= 2]
 
 
 def _has_config_intent(intents: set[str], task: str) -> bool:

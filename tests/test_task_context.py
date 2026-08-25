@@ -615,3 +615,84 @@ def test_compact_context_includes_primary_file_summaries() -> None:
     assert "Render orchestration module" in compact
     assert "Functions: render_video" in compact
     assert "Likely inspection purpose" in compact
+
+
+def test_accented_and_unaccented_titles_produce_the_same_keywords() -> None:
+    """Portuguese PBI titles must not fragment on ç/ã/õ — accented and
+    unaccented spellings of the same title have to score identically, since
+    file/symbol names in the codebase are themselves unaccented."""
+    accented = keywords_for_task("Ajustar geração de lote na programação financeira")
+    unaccented = keywords_for_task("Ajustar geracao de lote na programacao financeira")
+
+    assert accented == unaccented
+    assert "programacao" in accented
+    assert "financeira" in accented
+    assert "lote" in accented
+
+
+def test_portuguese_function_words_are_filtered_like_english_ones() -> None:
+    keywords = keywords_for_task("Ajustar geração de lote na programação financeira")
+
+    # Prepositions/articles must not survive as keywords, same as English "the"/"a".
+    for stopword in ("de", "na", "do", "para", "com"):
+        assert stopword not in keywords
+
+    # Boilerplate PBI opener verbs carry no file-discriminating signal.
+    for stopword in ("ajustar", "corrigir", "implementar", "resolver"):
+        assert stopword not in keywords_for_task(f"{stopword} o cadastro de convenio")
+
+
+def test_accented_keyword_matches_an_unaccented_file_tag() -> None:
+    """This is the actual bug: before the fix, a keyword tokenized from
+    "programação" (split into "programa"/"o" at the cedilla) could never
+    match a file tagged "programacao" — the accent silently broke every
+    match for Portuguese-titled tasks."""
+    index = FileIndex(
+        files=[
+            make_file(
+                "src/app/execucao/lote/lote.component.ts",
+                ["programacao", "financeira", "lote"],
+            ),
+            make_file("src/app/shared/shared.module.ts", ["shared"]),
+        ]
+    )
+
+    context = generate_task_context(index, "Ajustar geração na programação financeira")
+
+    primary_paths = {file.path for file in context.primary_files}
+    assert "src/app/execucao/lote/lote.component.ts" in primary_paths
+    assert "src/app/shared/shared.module.ts" not in primary_paths
+
+
+def test_agent_prompt_forbids_broad_search_beyond_the_scope() -> None:
+    context = generate_task_context(
+        FileIndex(files=[make_file("app/auth/middleware.py", ["auth"])]),
+        "add JWT authentication",
+    )
+
+    prompt = render_agent_prompt(context, "cursor")
+
+    assert "ARE the scope of this task" in prompt
+    assert "Do not run additional" in prompt
+    assert "say so explicitly and name what specifically is missing" in prompt
+
+
+def test_compact_agent_prompt_forbids_broad_search_beyond_the_scope() -> None:
+    context = generate_task_context(
+        FileIndex(files=[make_file("app/auth/middleware.py", ["auth"])]),
+        "add JWT authentication",
+    )
+
+    prompt = render_compact_agent_prompt(context, "cline")
+
+    assert "Do not search or grep the repository beyond primary_files/secondary_files" in prompt
+
+
+def test_compact_context_forbids_broad_search_beyond_the_scope() -> None:
+    file_info = make_file("app/auth/middleware.py", ["auth"])
+    context = generate_task_context(FileIndex(files=[file_info]), "add JWT authentication")
+
+    compact = render_compact_context(context, FileIndex(files=[file_info]))
+
+    assert "Treat this file list as the scope of the task" in compact
+    assert "do not run additional" in compact
