@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from lce.generators.task_context_generator import (
     TASK_STOPWORDS,
+    _rank_candidates,
     calculate_relevance_score,
     classify_module_role,
     classify_path_role,
@@ -729,3 +730,50 @@ def test_a_crud_named_screen_now_outranks_unrelated_files() -> None:
     primary_paths = {file.path for file in context.primary_files}
     assert "src/app/pages/execucao/criar-lote.component/criar-lote.component.ts" in primary_paths
     assert "src/app/pages/ajuda/guia-usuario/guia-usuario.component.ts" not in primary_paths
+
+
+def test_multi_keyword_matches_outrank_single_keyword_matches_at_the_score_ceiling() -> None:
+    """Reproduces the real tiebreak bug against real PBI 208664: score is
+    clamped to 0.99 (see _apply_role_and_intent_score), so any file with 3+
+    keyword-match signals saturates it — routine once the query has more than
+    a couple of words. Two distractors here are engineered to also hit the
+    ceiling but with fewer/weaker matches than the real target; without the
+    fix, alphabetical path order ("admin/..." < "consultas/..." <
+    "execucao/...") decided the tie and pushed the real file out of primary."""
+    index = FileIndex(
+        files=[
+            make_file(
+                "app/admin/guias/criar.component.ts",
+                ["criar", "guias", "admin"],
+                summary="Criar guia e faq de ajuda",
+            ),
+            make_file(
+                "app/consultas/filtros/criar.service.ts",
+                ["criar", "filtros", "consultas"],
+                summary="Criar filtro de contas a pagar",
+            ),
+            make_file(
+                "app/execucao/criar-lote/criar-lote.component.ts",
+                ["criar-lote", "lote", "lotes", "criar"],
+                summary="Criar lote de pagamento multiselect",
+            ),
+        ]
+    )
+    # functions=["criar"] gives the two distractors the same symbol-name bonus
+    # the target already gets from its richer tags — needed to push all three
+    # to the identical 0.99 ceiling instead of the target simply outscoring them.
+    index.files[0].functions = ["criar"]
+    index.files[1].functions = ["criar"]
+
+    context = generate_task_context(
+        index,
+        "Melhorias no multiselect em Criar Lotes",
+        budget=TaskBudget(max_primary_files=2, max_secondary_files=5),
+    )
+
+    candidates = _rank_candidates(index, "Melhorias no multiselect em Criar Lotes", "generic")
+    scores = {candidate.score for candidate in candidates}
+    assert scores == {0.99}, "fixture no longer saturates the ceiling — test would pass wrongly"
+
+    primary_paths = [file.path for file in context.primary_files]
+    assert "app/execucao/criar-lote/criar-lote.component.ts" in primary_paths

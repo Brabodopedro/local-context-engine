@@ -669,7 +669,24 @@ def _rank_candidates(
             or (candidate.category == "context" and has_keyword_match and candidate.score > 0.05)
         ):
             candidates.append(candidate)
-    return sorted(candidates, key=lambda item: (-item.score, item.file.path))
+    # `score` is clamped to 0.99 (see _apply_role_and_intent_score), so any file
+    # that clears the ceiling — routine once 3-4 keywords match — ties with
+    # every other capped file. Sorting only on `score` then made the tiebreak
+    # fall to `file.path`, i.e. alphabetical order: a file matching two
+    # keywords could lose its primary slot to five unrelated files that each
+    # matched only one, just because their folder name came first
+    # alphabetically. `actionable_score` (uncapped) and `strong_match_count`
+    # are already computed per candidate for exactly this kind of
+    # comparison — they were just never read here.
+    return sorted(
+        candidates,
+        key=lambda item: (
+            -item.score,
+            -item.actionable_score,
+            -item.strong_match_count,
+            item.file.path,
+        ),
+    )
 
 
 def _rebalance_candidates(
