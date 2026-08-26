@@ -5,7 +5,7 @@
 ### Fixed
 
 - Task keyword tokenizer stripped accented characters into fragments (e.g. "programação" split into "programa"/"o" at the cedilla), so Portuguese task titles could never match unaccented file/symbol names. Keywords are now accent-folded before matching.
-- Added Portuguese stopwords (articles, prepositions, pronouns, and common PBI opener verbs like "ajustar"/"corrigir") so they no longer dilute relevance scoring the way English stopwords already prevented for English task titles.
+- Added Portuguese stopwords (articles, prepositions, pronouns, and boilerplate PBI-opener meta-verbs like "ajustar"/"corrigir"/"resolver") so they no longer dilute relevance scoring the way English stopwords already prevented for English task titles. CRUD verbs ("criar", "atualizar", "alterar", "editar", "adicionar", "cadastrar") are deliberately excluded — in PT-BR business systems they're routinely the literal screen/service name ("Criar Lote", "AtualizarStatusLoteService"), so stopwording them can drop a task's only real keyword.
 
 ### Changed
 

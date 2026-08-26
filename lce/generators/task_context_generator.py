@@ -62,14 +62,22 @@ _PT_TASK_STOPWORDS = {
     "quando", "onde", "porque", "pois", "tambem", "entao", "apenas",
     "ainda", "mais", "menos", "muito", "pouco", "todo", "toda", "todos",
     "todas", "cada", "outro", "outra", "outros", "outras", "nao",
-    # Portuguese equivalents of the generic English stopwords above, plus the
-    # boilerplate action verbs that open nearly every PBI title ("Ajustar
+    # Portuguese equivalents of the EN generic stopwords above, plus the
+    # boilerplate meta-verbs that open nearly every PBI title ("Ajustar
     # geracao de lote...", "Corrigir X...") without saying anything about
     # which files the task touches.
+    #
+    # Deliberately NOT included: "criar", "atualizar", "alterar", "editar",
+    # "adicionar", "cadastrar". In EN codebases "create"/"update"/"add" are
+    # safe to drop because they're generic verbs; in PT-BR business systems
+    # (this one included) they're routinely the literal CRUD-screen name —
+    # "Criar Lote", "Editar Lancamento", "AtualizarStatusLoteService" — so
+    # stopwording them drops the one word that actually names the feature.
+    # Confirmed against a real PBI: "Melhorias ... em Criar Lotes" lost its
+    # only real keyword ("criar") and scored unrelated files as primary.
     "arquivo", "arquivos", "codigo", "modulo", "projeto", "sistema",
-    "dados", "logica", "implementacao", "adicionar", "apos", "antes",
-    "criar", "atualizar", "alterar", "melhorar",
-    "ajustar", "corrigir", "implementar", "resolver",
+    "dados", "logica", "implementacao", "apos", "antes",
+    "melhorar", "ajustar", "corrigir", "implementar", "resolver",
 }
 
 TASK_STOPWORDS = _EN_TASK_STOPWORDS | _PT_TASK_STOPWORDS

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from lce.generators.task_context_generator import (
+    TASK_STOPWORDS,
     calculate_relevance_score,
     classify_module_role,
     classify_path_role,
@@ -696,3 +697,35 @@ def test_compact_context_forbids_broad_search_beyond_the_scope() -> None:
 
     assert "Treat this file list as the scope of the task" in compact
     assert "do not run additional" in compact
+
+
+def test_crud_verbs_are_not_stopworded_they_often_name_the_screen() -> None:
+    """Reproduces a real bug: "criar" was stopworded (mirroring English
+    "create"), but in this codebase "Criar Lote" IS the screen name — the
+    fix cost the query its only real keyword and scored unrelated files
+    as primary instead of the actual criar-lote component."""
+    for word in ("criar", "atualizar", "alterar", "editar", "adicionar", "cadastrar"):
+        assert word not in TASK_STOPWORDS, word
+
+
+def test_a_crud_named_screen_now_outranks_unrelated_files() -> None:
+    index = FileIndex(
+        files=[
+            make_file(
+                "src/app/pages/execucao/criar-lote.component/criar-lote.component.ts",
+                ["criar-lote.component", "execucao", "pages"],
+            ),
+            make_file(
+                "src/app/pages/ajuda/guia-usuario/guia-usuario.component.ts",
+                ["guia-usuario", "ajuda", "pages"],
+            ),
+        ]
+    )
+
+    context = generate_task_context(
+        index, "Melhorias nos filtros multiselect no Filtrar em Criar Lotes"
+    )
+
+    primary_paths = {file.path for file in context.primary_files}
+    assert "src/app/pages/execucao/criar-lote.component/criar-lote.component.ts" in primary_paths
+    assert "src/app/pages/ajuda/guia-usuario/guia-usuario.component.ts" not in primary_paths
